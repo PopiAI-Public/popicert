@@ -36,7 +36,7 @@
     "@prisma/client": "7.10.1",
     "@xmldom/xmldom": "0.9.12",
     "did-context": "3.1.1",
-    "fontkit": "2.0.4",
+    "fontkit": "3.0.0",
     "jose": "6.2.17",
     "next": "16.4.6",
     "pdfkit": "0.20.2",
