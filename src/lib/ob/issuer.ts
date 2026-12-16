@@ -22,9 +22,18 @@ export class SigningKeyNotConfiguredError extends Error {
   }
 }
 
+/** El contenedor público solo tiene la clave pública: verifica, pero no firma. */
+export class VerifyOnlyError extends Error {
+  constructor() {
+    super("Este proceso solo tiene la clave pública (POPICERT_PUBLIC_KEY): puede verificar, no firmar.");
+    this.name = "VerifyOnlyError";
+  }
+}
+
 export async function createIssuerContext(options: {
   publicUrl: string;
-  signingKeySeed: string;
+  signingKeySeed?: string;
+  activePublicKey?: string;
   retiredPublicKeys?: readonly string[];
   profile: Omit<IssuerProfile, "id">;
 }): Promise<IssuerContext> {
@@ -32,6 +41,7 @@ export async function createIssuerContext(options: {
   const keyRing = await createKeyRing({
     did,
     signingKeySeed: options.signingKeySeed,
+    activePublicKey: options.activePublicKey,
     retiredPublicKeys: options.retiredPublicKeys,
   });
   const didDocument = didDocumentForKeyRing(keyRing);
@@ -51,12 +61,13 @@ let cached: Promise<IssuerContext> | undefined;
 export function getIssuerContext(): Promise<IssuerContext> {
   if (!cached) {
     const config = getConfig();
-    if (!config.POPICERT_SIGNING_KEY) {
+    if (!config.POPICERT_SIGNING_KEY && !config.POPICERT_PUBLIC_KEY) {
       return Promise.reject(new SigningKeyNotConfiguredError());
     }
     cached = createIssuerContext({
       publicUrl: config.PUBLIC_URL,
       signingKeySeed: config.POPICERT_SIGNING_KEY,
+      activePublicKey: config.POPICERT_PUBLIC_KEY,
       retiredPublicKeys: config.POPICERT_RETIRED_PUBLIC_KEYS,
       profile: { name: config.ISSUER_NAME, url: config.ISSUER_URL, email: config.ISSUER_EMAIL },
     });
