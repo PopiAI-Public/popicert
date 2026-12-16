@@ -1,0 +1,99 @@
+# Despliega PopiCert en link (servidores de PopiAI) con `docker stack deploy`.
+#
+# - Al publicar una versión (Release, tag vX.Y.Z), esa versión.
+# - A mano (Actions → Deploy → Run workflow), la versión que se indique: sirve
+#   para volver a una anterior.
+#
+# El runner es de GitHub: entra al tailnet con Tailscale (identidad federada por
+# OIDC, tag:ci) y habla con el Docker de link por SSH con el usuario
+# deploy-popicert, que solo puede ejecutar `docker system dial-stdio`. Los
+# secretos de la app son secretos de Swarm creados a mano en link: no pasan por
+# aquí. Ver docs/despliegue.md.
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Versión publicada (vX.Y.Z)
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-link
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Desplegar ${{ inputs.version }} en link
+    runs-on: ubuntu-latest
+    # Solo tags vX.Y.Z (protección del environment) y con aprobación si se configura.
+    environment: link
+    permissions:
+      contents: read
+      id-token: write # identidad federada de Tailscale
+    timeout-minutes: 20
+    env:
+      POPICERT_VERSION: ${{ inputs.version }}
+      DOCKER_HOST: ssh://deploy-popicert@${{ vars.LINK_HOST }}
+    steps:
+      - name: Versión válida
+        run: '[[ "$POPICERT_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Versión no válida: $POPICERT_VERSION"; exit 1; }'
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.version }}
+          persist-credentials: false
+
+      - name: Las imágenes existen y son públicas
+        run: |
+          for tag in "$POPICERT_VERSION" "$POPICERT_VERSION-admin"; do
+            docker manifest inspect "ghcr.io/popiai-public/popicert:$tag" >/dev/null \
+              || { echo "No se puede descargar ghcr.io/popiai-public/popicert:$tag sin credenciales (¿paquete privado?)"; exit 1; }
+          done
+
+      - name: Conectar a Tailscale
+        uses: tailscale/github-action@d1b6cd204f8dceda5b3eaad7f1f767be390056cd # v4.2.0
+        with:
+          oauth-client-id: ${{ vars.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ vars.TS_AUDIENCE }}
+          tags: tag:ci
+
+      - name: Clave SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          LINK_KNOWN_HOSTS: ${{ vars.LINK_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$LINK_KNOWN_HOSTS" >> ~/.ssh/known_hosts
+
+      # Las migraciones corren al arrancar la versión nueva: antes, un volcado
+      # (por el socket local de PostgreSQL, sin contraseña) para poder volver atrás.
+      - name: Volcado de la base de datos antes de actualizar
+        run: |
+          db=$(docker ps -q -f name=popicert_popicert-db | head -1)
+          if [ -z "$db" ]; then echo "Primera instalación: no hay base de datos que volcar."; exit 0; fi
+          docker exec -e "VERSION=$POPICERT_VERSION" "$db" \
+            sh -c 'pg_dump -U popicert -d popicert -Fc -f "/var/lib/postgresql/data/antes-de-$VERSION.dump"'
+          echo "Volcado previo en el volumen de la base de datos: antes-de-$POPICERT_VERSION.dump"
+
+      - name: Desplegar
+        run: |
+          set -a
+          # shellcheck source=/dev/null
+          source deploy/link/link.env
+          set +a
+          docker stack deploy --prune --detach=false -c deploy/link/stack.yml popicert
+
+      - name: Estado del stack
+        if: always()
+        run: docker service ls --filter label=com.docker.stack.namespace=popicert

@@ -53,6 +53,13 @@ Sin cuentas de usuario ni registro: solo se puede emitir desde el panel protegid
 El admin vive en otro host, tras Cloudflare Access, y la app valida el token de
 Access en cada petición. Detalles en [docs/seguridad.md](docs/seguridad.md).
 
+## Producción
+
+En link, uno de los servidores de PopiAI (Docker Swarm): la web pública por
+Cloudflare Tunnel y el admin solo en el tailnet, con la identidad de Tailscale.
+El stack está en `deploy/link/` y lo despliega el CI al publicar una versión.
+Todo el detalle, y el alta, en [docs/despliegue.md](docs/despliegue.md).
+
 ## Stack
 
 Next.js 16 (App Router) con TypeScript, PostgreSQL con Prisma 7 y Vitest.

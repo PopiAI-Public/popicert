@@ -3,7 +3,7 @@
  */
 import { getConfig } from "@/lib/config";
 import { getPrisma } from "@/lib/db";
-import { getIssuerContext, SigningKeyNotConfiguredError } from "@/lib/ob/issuer";
+import { getIssuerContext, SigningKeyNotConfiguredError, VerifyOnlyError } from "@/lib/ob/issuer";
 import { TemplateError } from "@/lib/templates/errors";
 import { json } from "@/lib/templates/http";
 import { TemplateNotFoundError } from "@/lib/templates/repository";
@@ -17,7 +17,7 @@ export { json };
 export function adminErrorResponse(error: unknown): Response {
   if (error instanceof IssuanceError || error instanceof TemplateError) return json({ error: error.message }, 422);
   if (error instanceof NotFoundError || error instanceof TemplateNotFoundError) return json({ error: error.message }, 404);
-  if (error instanceof SigningKeyNotConfiguredError) {
+  if (error instanceof SigningKeyNotConfiguredError || error instanceof VerifyOnlyError) {
     return json({ error: "No se puede emitir: falta la clave de firma en la configuración del servidor." }, 503);
   }
   throw error;

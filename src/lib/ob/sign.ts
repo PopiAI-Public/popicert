@@ -2,7 +2,8 @@ import * as vc from "@digitalbazaar/vc";
 import { DataIntegrityProof } from "@digitalbazaar/data-integrity";
 import { cryptosuite as eddsaRdfc2022 } from "@digitalbazaar/eddsa-rdfc-2022-cryptosuite";
 import type { DocumentLoader } from "./document-loader";
-import type { KeyRing } from "./keys";
+import { VerifyOnlyError } from "./issuer";
+import { canSign, type KeyRing } from "./keys";
 
 type UnsignedCredential = Record<string, unknown> & { issuer: string | { id: string } };
 
@@ -25,6 +26,7 @@ export async function signCredential<T extends UnsignedCredential>(options: {
   if (issuerId !== keyRing.did) {
     throw new Error(`El emisor de la credencial (${issuerId}) no es el DID de PopiCert (${keyRing.did}).`);
   }
+  if (!canSign(keyRing)) throw new VerifyOnlyError();
   const suite = new DataIntegrityProof({
     signer: keyRing.active.signer(),
     cryptosuite: eddsaRdfc2022,

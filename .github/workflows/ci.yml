@@ -62,6 +62,29 @@ jobs:
         run: |
           code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3100/api/health)
           echo "HTTP $code"; test "$code" = 200
+      - name: Arranque con la contraseña en un fichero, como un secreto de Docker Swarm
+        run: |
+          docker build -t popicert:ci .
+          printf 'popicert' > "$RUNNER_TEMP/db_password"
+          chmod 644 "$RUNNER_TEMP/db_password"
+          net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(docker compose ps -q db)")
+          docker run -d --name popicert-swarm-secrets --network "$net" -p 127.0.0.1:3101:3000 \
+            -e PUBLIC_URL=http://localhost:3101 -e DATABASE_HOST=db \
+            -e DATABASE_PASSWORD_FILE=/secretos/db_password \
+            -v "$RUNNER_TEMP/db_password:/secretos/db_password:ro" popicert:ci
+          code=000
+          for _ in $(seq 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/health || true)
+            [ "$code" = 200 ] && break
+            sleep 2
+          done
+          docker logs popicert-swarm-secrets 2>&1 | tail -20
+          echo "HTTP $code"; test "$code" = 200
+          docker rm -f popicert-swarm-secrets
+      - name: Imagen del admin tras Tailscale (se construye y trae tailscaled)
+        run: |
+          docker build --target admin -t popicert:admin-ci .
+          docker run --rm --entrypoint sh popicert:admin-ci -c 'tailscale version && tailscaled --version && test -x /app/docker/admin-entrypoint.sh'
       - name: /api/health responde 503 sin la base de datos
         run: |
           docker compose stop db

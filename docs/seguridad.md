@@ -35,6 +35,26 @@ que el proxy de Cloudflare esté delante:
 Sin token válido, 403, aunque la petición llegue por la red interna. Si Access
 no está configurado, **nadie** entra.
 
+### 3 ter. En producción: admin por Tailscale y web pública sin clave
+
+En link (`docs/despliegue.md`) el admin no está tras Cloudflare Access sino
+solo en el tailnet, con `ADMIN_AUTH=tailscale`:
+
+- `tailscale serve` pone `Tailscale-User-Login` con el email de quien entra y
+  borra esa cabecera (y sus variantes con `_`) si la manda el cliente; a nodos
+  con tag y a Funnel no se la pone (comprobado en `ipn/ipnlocal/serve.go`). La
+  app exige el email en `ADMIN_EMAILS` y rechaza cualquier petición con
+  `Tailscale-Funnel-Request`.
+- La cabecera solo es de fiar si nadie más habla con la app: en la imagen
+  `-admin` la app escucha en `127.0.0.1`, en el mismo contenedor que
+  `tailscaled`, y el contenedor no está en la red pública ni en la de Traefik.
+- La web pública es otro contenedor **sin admin** (sin `ADMIN_HOST`) y **sin
+  la clave de firma**: solo tiene la clave pública (`POPICERT_PUBLIC_KEY`).
+  Aunque alguien lo comprometiera desde internet, no podría firmar
+  certificados en nombre de PopiAI.
+- Las claves son secretos de Docker Swarm (ficheros dentro del contenedor,
+  variables `*_FILE`): no pasan por el CI ni quedan en la definición del stack.
+
 ### 3 bis. CSRF: las escrituras tienen que venir del propio admin
 
 La cookie de Cloudflare Access viaja en cualquier petición al host del admin,
