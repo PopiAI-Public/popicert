@@ -40,6 +40,7 @@ COPY --chown=node:node package.json next.config.ts prisma.config.ts ./
 COPY --chown=node:node prisma ./prisma
 COPY --chown=node:node public ./public
 COPY --chmod=755 docker/entrypoint.sh ./docker/entrypoint.sh
+COPY --chmod=644 docker/web-db-password.mjs ./docker/web-db-password.mjs
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
@@ -60,7 +61,7 @@ ENV ADMIN_AUTH=tailscale \
     TS_STATE_DIR=/var/lib/tailscale
 # Además de la app, que tailscaled siga conectado.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
+  CMD node -e "fetch('http://127.0.0.2:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
    && tailscale --socket=/tmp/tailscaled.sock status --peers=false >/dev/null
 ENTRYPOINT ["/app/docker/admin-entrypoint.sh"]
 

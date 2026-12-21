@@ -26,4 +26,24 @@ describe.skipIf(!url)("base de datos", async () => {
     expect(entry.id).toMatch(/^[0-9a-f-]{36}$/);
     await prisma.auditLog.delete({ where: { id: entry.id } });
   });
+
+  it("popicert_web, el rol de la web pública, solo puede leer, también las tablas nuevas", async () => {
+    const prisma = getPrisma();
+    await prisma.$executeRawUnsafe("CREATE TABLE IF NOT EXISTS test_rol_web (id int)");
+    try {
+      const rows = await prisma.$queryRawUnsafe<{ table_name: string; can_read: boolean; can_write: boolean }[]>(`
+        SELECT table_name,
+               has_table_privilege('popicert_web', format('public.%I', table_name), 'SELECT') AS can_read,
+               has_table_privilege('popicert_web', format('public.%I', table_name), 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AS can_write
+        FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'`);
+      expect(rows.map((r) => r.table_name)).toEqual(expect.arrayContaining(["credential", "status_list", "audit_log", "test_rol_web"]));
+      for (const row of rows) expect(row, row.table_name).toMatchObject({ can_read: true, can_write: false });
+      const [role] = await prisma.$queryRawUnsafe<{ rolsuper: boolean; rolcreaterole: boolean; rolcreatedb: boolean }[]>(
+        "SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = 'popicert_web'",
+      );
+      expect(role).toEqual({ rolsuper: false, rolcreaterole: false, rolcreatedb: false });
+    } finally {
+      await prisma.$executeRawUnsafe("DROP TABLE test_rol_web");
+    }
+  });
 });

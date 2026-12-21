@@ -64,4 +64,5 @@ jobs:
     uses: ./.github/workflows/deploy.yml
     with:
       version: ${{ github.ref_name }}
-    secrets: inherit
+    # Sin `secrets: inherit`: Deploy solo usa los del environment `link`, que
+    # le llegan por su `environment:`. Así no recibe nada más del repositorio.

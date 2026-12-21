@@ -46,12 +46,27 @@ solo en el tailnet, con `ADMIN_AUTH=tailscale`:
   app exige el email en `ADMIN_EMAILS` y rechaza cualquier petición con
   `Tailscale-Funnel-Request`.
 - La cabecera solo es de fiar si nadie más habla con la app: en la imagen
-  `-admin` la app escucha en `127.0.0.1`, en el mismo contenedor que
+  `-admin` la app escucha en `127.0.0.2` (no en `127.0.0.1`, adonde
+  `tailscaled` en modo usuario reenvía lo que llega por el tailnet a la IP del
+  nodo; con `ADMIN_AUTH=tailscale` la app no arranca en otra dirección; lo
+  comprueba la CI), en el mismo contenedor que
   `tailscaled`, y el contenedor no está en la red pública ni en la de Traefik.
 - La web pública es otro contenedor **sin admin** (sin `ADMIN_HOST`) y **sin
   la clave de firma**: solo tiene la clave pública (`POPICERT_PUBLIC_KEY`).
   Aunque alguien lo comprometiera desde internet, no podría firmar
   certificados en nombre de PopiAI.
+- Y entra en la base de datos con `popicert_web`, **de solo lectura**
+  (migración `rol_web_solo_lectura`). Con escritura podría hacer daño sin la
+  clave: volver a poner una lista de estado firmada antigua (deshace
+  revocaciones y sigue verificando), cambiar una formación o una plantilla
+  para que el admin firme lo suyo la próxima vez, o tocar la auditoría. Tampoco
+  aplica migraciones: las aplica el admin. Lo comprueban la CI y
+  `tests/db.integration.test.ts`.
+- Con Tailscale la identidad la pone la red, no una cookie ni un token:
+  **cualquier proceso del equipo de un admin** (un script de `npm install`, una
+  extensión, un agente) puede usar el admin y el MCP en su nombre. Es el precio
+  de no tener credenciales que guardar: los equipos de quien está en
+  `ADMIN_EMAILS` son parte de la superficie.
 - Las claves son secretos de Docker Swarm (ficheros dentro del contenedor,
   variables `*_FILE`): no pasan por el CI ni quedan en la definición del stack.
 
@@ -224,5 +239,7 @@ comprueba.
 - [ ] Decidir cómo se suprimen los datos personales (ver `docs/privacidad.md`):
       el trigger de `credential` hoy no deja borrar el email ni el DNI de un
       certificado, y el registro de auditoría guarda el nombre.
-- [ ] Separar en producción el usuario de las migraciones del de la app (arriba).
+- [x] La web pública, con un usuario de solo lectura (`popicert_web`).
+- [ ] El admin sigue usando el dueño del esquema: separar el usuario de las
+      migraciones del de la app también ahí.
 - [ ] Texto de privacidad revisado: borrador en `docs/privacidad.md`.

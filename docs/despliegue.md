@@ -19,8 +19,8 @@ repo (`deploy/link/stack.yml`) y lo despliega su propio CI
 
 | Servicio | Qué es | Redes |
 |---|---|---|
-| `popicert-web` | La web pública. **Sin admin y sin la clave de firma**: solo tiene la clave pública (`POPICERT_PUBLIC_KEY`), verifica pero no puede firmar. | `public` (la de cloudflared) y `popicert` |
-| `popicert-admin` | El admin. Imagen `vX.Y.Z-admin`: `tailscaled` + `tailscale serve` + la app escuchando **solo en 127.0.0.1**. Firma y revoca. | `popicert` (con salida a internet, para Tailscale) |
+| `popicert-web` | La web pública. **Sin admin y sin la clave de firma**: solo tiene la clave pública (`POPICERT_PUBLIC_KEY`), verifica pero no puede firmar. Entra en la base de datos con `popicert_web`, **de solo lectura**, y no aplica migraciones (`MIGRATIONS=wait`): espera a que las aplique el admin. | `public` (la de cloudflared) y `popicert` |
+| `popicert-admin` | El admin. Imagen `vX.Y.Z-admin`: `tailscaled` + `tailscale serve` + la app escuchando **solo en 127.0.0.2**. Firma y revoca, aplica las migraciones y pone la contraseña de `popicert_web`. | `popicert` (con salida a internet, para Tailscale) |
 | `popicert-db` | PostgreSQL 17, volumen `db-data`. | `popicert` |
 | `db-dump` | `pg_dump` diario al volumen compartido `pg-dumps` (30 días), que copia Duplicati. | `popicert` |
 
@@ -33,10 +33,18 @@ repo (`deploy/link/stack.yml`) y lo despliega su propio CI
   la manda el cliente; a los nodos con tag y al tráfico de Funnel no se la
   pone. La app (`ADMIN_AUTH=tailscale`) exige que ese email esté en
   `ADMIN_EMAILS` y lo apunta en la auditoría.
-- **Todo en un contenedor, escuchando en 127.0.0.1.** La cabecera solo es de
+- **Todo en un contenedor, escuchando en 127.0.0.2.** La cabecera solo es de
   fiar si nadie más que `tailscale serve` puede hablar con la app. Un
   contenedor aparte en la red del stack no valdría: cualquiera en esa red
-  podría mandar la cabecera.
+  podría mandar la cabecera. Y no vale 127.0.0.1: `tailscaled` en modo usuario
+  reenvía ahí las conexiones que llegan a la IP de Tailscale del nodo, así que
+  alguien del tailnet con acceso al puerto 3000 hablaría con la app sin pasar
+  por `serve`. La app se niega a arrancar con `ADMIN_AUTH=tailscale` si no
+  escucha en 127.0.0.2.
+- **La web pública solo lee.** Sin la clave de firma no puede firmar, pero con
+  permisos de escritura en la base de datos podría deshacer revocaciones
+  (volviendo a poner una lista de estado firmada antigua) o cambiar lo que el
+  admin firmará después. Por eso entra con `popicert_web`, que solo tiene `SELECT`.
 - La protección CSRF, los límites y el resto de barreras de `docs/seguridad.md`
   siguen igual.
 
@@ -63,13 +71,20 @@ pbpaste | tr -d '\n' | docker --context link secret create popicert_signing_key 
 pbcopy </dev/null
 #  3. La clave pública (z6Mk…), a deploy/link/link.env (POPICERT_PUBLIC_KEY). No es secreta.
 
-# Contraseña de la base de datos: solo letras, números, - y _.
+# Contraseñas de la base de datos: solo letras, números, - y _.
+# La del dueño del esquema (admin, migraciones, volcados)…
 openssl rand 24 | openssl base64 -A | tr '+/' '-_' | tr -d '=' \
   | docker --context link secret create popicert_db_password -
+# …y la de popicert_web, el rol de solo lectura de la web pública. Se la pone
+# el admin al arrancar, tras las migraciones.
+openssl rand 24 | openssl base64 -A | tr '+/' '-_' | tr -d '=' \
+  | docker --context link secret create popicert_web_db_password -
 ```
 
-La contraseña de la base de datos no hace falta guardarla: la leen los
-contenedores del propio secreto, y para restaurar se usa el socket local.
+Las contraseñas de la base de datos no hace falta guardarlas: la leen los
+contenedores de los propios secretos, y para restaurar se usa el socket local.
+Para cambiar la de `popicert_web`, crear el secreto con otro nombre, apuntarlo
+en el stack y desplegar.
 
 ### 3. Tailscale
 
@@ -85,7 +100,10 @@ En la consola de Tailscale:
      { "src": ["autogroup:member"], "dst": ["tag:popicert-admin"], "ip": ["tcp:443"] },
    ],
    ```
-   El nodo del admin no necesita llegar a nada del tailnet.
+   El nodo del admin no necesita llegar a nada del tailnet. **Al nodo del admin
+   no se le puede dar más que `tcp:443`**, tampoco con reglas generales como
+   `*:*`: aunque la app ya no escucha donde reenvía `tailscaled`, es la primera
+   barrera. Se comprueba en el paso 7.
 3. **Clave de autenticación** (*Settings → Keys → Generate auth key*): no
    reutilizable, preautorizada y con el tag `tag:popicert-admin`. Directa a Swarm:
    ```bash
@@ -111,7 +129,15 @@ En `PopiAI/Popi-AI-servers` (PR del usuario `deploy-popicert`):
 *Settings → Environments → link*:
 
 - **Deployment branches and tags**: solo tags `v*.*.*`.
-- Secreto `DEPLOY_SSH_KEY`: la clave privada de `deploy-popicert`.
+- **Required reviewers**: quien tenga que aprobar cada despliegue. Sin esto,
+  cualquiera con permiso de escritura que cree un tag despliega su código en el
+  contenedor que tiene la clave de firma.
+- Secreto `DEPLOY_SSH_KEY` **del environment** (no del repositorio): la clave
+  privada de `deploy-popicert`. Release no le pasa a Deploy los secretos del
+  repositorio.
+
+Y en *Settings → Rules → Rulesets*, un ruleset de tags `v*` que solo deje
+crearlos, moverlos y borrarlos a quien mantiene el proyecto.
 - Variables `TS_OAUTH_CLIENT_ID` y `TS_AUDIENCE` (de la identidad federada),
   `LINK_HOST` (`100.77.96.88`) y `LINK_KNOWN_HOSTS` (la línea de
   `servers/link/known_hosts` de Popi-AI-servers).
@@ -133,7 +159,17 @@ docker --context link service logs --tail 50 popicert_popicert-admin
 ```
 
 Abrir `https://popicert-admin.<tailnet>.ts.net/api/admin/whoami` desde el
-tailnet: tiene que devolver tu email.
+tailnet: tiene que devolver tu email. Y comprobar que la identidad no se puede
+falsificar:
+
+```bash
+admin=popicert-admin.<tailnet>.ts.net
+# Una cabecera puesta a mano no cuenta: tiene que devolver tu email, no el falso.
+curl -s -H 'Tailscale-User-Login: otro@popiai.es' "https://$admin/api/admin/whoami"
+# Saltándose `tailscale serve` (al puerto de la app, por la IP del nodo): no tiene que conectar.
+curl -s --max-time 5 -H "Host: $admin" -H 'Tailscale-User-Login: otro@popiai.es' \
+  "http://$(tailscale ip -4 popicert-admin):3000/api/admin/whoami" && echo "MAL: responde"
+```
 
 ### 8. Cloudflare (cuenta del túnel `link`) e IONOS
 
@@ -156,8 +192,9 @@ tailnet: tiene que devolver tu email.
 - **Actualizar**: etiquetar una versión nueva. El deploy hace antes un volcado
   (`antes-de-vX.Y.Z.dump` en el volumen de la base de datos), por si una
   migración sale mal.
-- **Volver a una versión anterior**: *Actions → Deploy → Run workflow* con esa
-  versión. Si la nueva aplicó migraciones, restaurar antes el volcado
+- **Volver a una versión anterior**: *Actions → Deploy → Run workflow*,
+  lanzado **desde el tag** de esa versión (en *Use workflow from*: el
+  environment `link` solo admite tags) y con esa versión. Si la nueva aplicó migraciones, restaurar antes el volcado
   `antes-de-…` (con la app parada:
   `pg_restore --clean -U popicert -d popicert <volcado>` dentro de
   `popicert-db`).

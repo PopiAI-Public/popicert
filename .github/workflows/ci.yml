@@ -81,10 +81,54 @@ jobs:
           docker logs popicert-swarm-secrets 2>&1 | tail -20
           echo "HTTP $code"; test "$code" = 200
           docker rm -f popicert-swarm-secrets
+      - name: La web pública con el rol de solo lectura (popicert_web) y sin aplicar migraciones
+        run: |
+          # Como en link: el admin (aquí, el contenedor anterior) pone la contraseña del rol tras migrar.
+          printf 'web-ci-0123456789abcdef' > "$RUNNER_TEMP/web_db_password"
+          chmod 644 "$RUNNER_TEMP/web_db_password"
+          net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$(docker compose ps -q db)")
+          docker run --rm --network "$net" -e PUBLIC_URL=http://localhost:3102 \
+            -e DATABASE_URL=postgresql://popicert:popicert@db:5432/popicert \
+            -e WEB_DATABASE_PASSWORD_FILE=/run/web_db_password -v "$RUNNER_TEMP/web_db_password:/run/web_db_password:ro" \
+            --entrypoint sh popicert:ci -c 'node node_modules/prisma/build/index.js migrate deploy && node /app/docker/web-db-password.mjs'
+          docker run -d --name popicert-web-ro --network "$net" -p 127.0.0.1:3102:3000 \
+            -e PUBLIC_URL=http://localhost:3102 -e DATABASE_HOST=db -e DATABASE_USER=popicert_web -e MIGRATIONS=wait \
+            -e DATABASE_PASSWORD_FILE=/run/web_db_password -v "$RUNNER_TEMP/web_db_password:/run/web_db_password:ro" popicert:ci
+          code=000
+          for _ in $(seq 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3102/api/health || true)
+            [ "$code" = 200 ] && break
+            sleep 2
+          done
+          docker logs popicert-web-ro 2>&1 | tail -20
+          echo "HTTP $code"; test "$code" = 200
+          # Las páginas públicas que consultan la base de datos funcionan solo leyendo.
+          for check in "/verificar?codigo=ABCD234567 200" "/c/ABCD234567 404" "/status/1 404"; do
+            set -- $check
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:3102$1")
+            echo "$1 → $code"; test "$code" = "$2"
+          done
+          # Y no puede escribir: entra (la contraseña vale), pero no tiene permiso.
+          out=$(docker compose exec -T -e PGPASSWORD=web-ci-0123456789abcdef db \
+            psql -U popicert_web -h 127.0.0.1 -d popicert -c "DELETE FROM audit_log" 2>&1 || true)
+          echo "$out"; echo "$out" | grep -q "permission denied"
+          docker rm -f popicert-web-ro
       - name: Imagen del admin tras Tailscale (se construye y trae tailscaled)
         run: |
           docker build --target admin -t popicert:admin-ci .
           docker run --rm --entrypoint sh popicert:admin-ci -c 'tailscale version && tailscaled --version && test -x /app/docker/admin-entrypoint.sh'
+      - name: Con ADMIN_AUTH=tailscale, la app no arranca si no escucha solo en 127.0.0.2
+        run: |
+          # La imagen normal escucha en 0.0.0.0: con la identidad de Tailscale, cualquiera de
+          # la red podría mandar la cabecera. Tiene que negarse a arrancar (antes de tocar la base de datos).
+          if out=$(docker run --rm -e ADMIN_AUTH=tailscale popicert:ci 2>&1); then
+            echo "Ha arrancado y no debía: $out"; exit 1
+          fi
+          echo "$out" | grep -q "solo puede escuchar en 127.0.0.2"
+          if out=$(docker run --rm -e ADMIN_AUTH=tailscale -e HOSTNAME=127.0.0.1 popicert:ci 2>&1); then
+            echo "Ha arrancado en 127.0.0.1 y no debía: $out"; exit 1
+          fi
+          echo "$out" | grep -q "solo puede escuchar en 127.0.0.2"
       - name: /api/health responde 503 sin la base de datos
         run: |
           docker compose stop db

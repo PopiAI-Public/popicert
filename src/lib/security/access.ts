@@ -129,7 +129,8 @@ const TAILSCALE_FUNNEL_HEADER = "tailscale-funnel-request";
  * `Tailscale-Funnel-Request`, que aquí se rechaza por si alguien activa Funnel).
  *
  * La cabecera solo es de fiar si nadie más puede hablar con la app: en este
- * modo escucha en 127.0.0.1, dentro del mismo contenedor que `tailscaled`.
+ * modo escucha en 127.0.0.2, dentro del mismo contenedor que `tailscaled`
+ * (no en 127.0.0.1: tailscaled en modo usuario reenvía ahí lo que llega por el tailnet).
  */
 export function tailscaleIdentity(headers: Headers, allowedEmails: readonly string[]): AdminAuthResult {
   if (headers.has(TAILSCALE_FUNNEL_HEADER)) return { ok: false, reason: "funnel_not_allowed" };

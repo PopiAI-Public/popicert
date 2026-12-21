@@ -6,7 +6,9 @@
 #
 #   popicert-web    La web pública: cert.popiai.es. Solo en la red
 #                   `public`, a la que llega cloudflared (Cloudflare Tunnel).
-#                   Sin admin y sin la clave de firma: solo verifica.
+#                   Sin admin y sin la clave de firma: solo verifica. Entra en
+#                   la base de datos con popicert_web, de solo lectura, y no
+#                   aplica migraciones: espera a que las aplique el admin.
 #   popicert-admin  El admin, solo en el tailnet: tailscale serve en
 #                   https://popicert-admin.<tailnet>.ts.net con la identidad de
 #                   quien entra. Firma y revoca. No está en `public` ni en `proxy`.
@@ -25,10 +27,12 @@ services:
       POPICERT_PUBLIC_KEY: ${POPICERT_PUBLIC_KEY:?}
       POPICERT_RETIRED_PUBLIC_KEYS: ${POPICERT_RETIRED_PUBLIC_KEYS:-}
       DATABASE_HOST: popicert-db
-      DATABASE_PASSWORD_FILE: /run/secrets/popicert_db_password
+      DATABASE_USER: popicert_web
+      DATABASE_PASSWORD_FILE: /run/secrets/popicert_web_db_password
+      MIGRATIONS: wait
       LINKEDIN_ORGANIZATION_ID: "109129476"
     secrets:
-      - popicert_db_password
+      - popicert_web_db_password
     networks:
       # El nombre del servicio es el que usa la ruta del túnel: http://popicert-web:3000
       - public
@@ -52,6 +56,8 @@ services:
       POPICERT_RETIRED_PUBLIC_KEYS: ${POPICERT_RETIRED_PUBLIC_KEYS:-}
       DATABASE_HOST: popicert-db
       DATABASE_PASSWORD_FILE: /run/secrets/popicert_db_password
+      # Tras las migraciones, pone esta contraseña al rol de solo lectura de la web.
+      WEB_DATABASE_PASSWORD_FILE: /run/secrets/popicert_web_db_password
       LINKEDIN_ORGANIZATION_ID: "109129476"
       TS_HOSTNAME: popicert-admin
       TS_AUTHKEY_FILE: /run/secrets/popicert_ts_authkey
@@ -59,6 +65,7 @@ services:
     secrets:
       - popicert_signing_key
       - popicert_db_password
+      - popicert_web_db_password
       - popicert_ts_authkey
     volumes:
       - ts-state:/var/lib/tailscale
@@ -140,6 +147,8 @@ secrets:
   popicert_signing_key:
     external: true
   popicert_db_password:
+    external: true
+  popicert_web_db_password:
     external: true
   popicert_ts_authkey:
     external: true

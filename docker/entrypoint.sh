@@ -10,8 +10,20 @@
 # usa el contenedor de PostgreSQL) más DATABASE_HOST, DATABASE_USER y
 # DATABASE_NAME.
 #
-# Después aplica las migraciones pendientes y arranca la app.
+# Después aplica las migraciones pendientes y arranca la app. Con
+# MIGRATIONS=wait no las aplica: espera a que otro (el admin) las aplique. Es
+# lo que hace la web pública, que entra con un usuario de solo lectura.
 set -eu
+
+# Con ADMIN_AUTH=tailscale la identidad llega en una cabecera que solo es de fiar
+# si nadie más que `tailscale serve` habla con la app: tiene que escuchar en
+# 127.0.0.2 (ver docker/admin-entrypoint.sh). Si no, no arranca.
+# HOSTNAME es la variable de entorno de Next (la imagen la fija a 0.0.0.0), no la del shell.
+# shellcheck disable=SC3028
+if [ "${ADMIN_AUTH:-}" = "tailscale" ] && [ "${HOSTNAME:-}" != "127.0.0.2" ]; then
+  echo "popicert: con ADMIN_AUTH=tailscale la app solo puede escuchar en 127.0.0.2 (imagen -admin)" >&2
+  exit 1
+fi
 
 for var in POPICERT_SIGNING_KEY DATABASE_URL MIGRATION_DATABASE_URL; do
   eval "file=\${${var}_FILE:-}"
@@ -44,5 +56,23 @@ if [ -n "${DATABASE_PASSWORD_FILE:-}" ] && [ -z "${DATABASE_URL:-}" ]; then
   unset password DATABASE_PASSWORD_FILE
 fi
 
-node node_modules/prisma/build/index.js migrate deploy
+prisma="node node_modules/prisma/build/index.js"
+if [ "${MIGRATIONS:-apply}" = "wait" ]; then
+  # Hasta 10 minutos: el admin arranca a la vez (y tiene que conectar a Tailscale).
+  i=0
+  until $prisma migrate status >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ "$i" -gt 120 ]; then
+      echo "popicert: la base de datos sigue con migraciones pendientes (¿arranca el admin?)" >&2
+      exit 1
+    fi
+    sleep 5
+  done
+else
+  $prisma migrate deploy
+  # La contraseña del rol de solo lectura de la web pública, si se da.
+  if [ -n "${WEB_DATABASE_PASSWORD_FILE:-}" ]; then
+    node /app/docker/web-db-password.mjs
+  fi
+fi
 exec node node_modules/next/dist/bin/next start "$@"
