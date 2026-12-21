@@ -34,16 +34,27 @@ export function assertPublicKeyMultibase(value: string): string {
   return value;
 }
 
+/** La clave activa cuando solo se conoce su parte pública: sirve para verificar, no para firmar. */
+export interface PublicOnlyKey {
+  id: string;
+  publicKeyMultibase: string;
+}
+
 /**
  * Conjunto de claves del emisor:
- * - `active`: la que firma ahora (con su parte privada).
+ * - `active`: la que firma ahora. Con su parte privada en el admin; solo con la
+ *   pública en el contenedor público, que verifica pero no puede firmar.
  * - `retiredPublicKeys`: las anteriores. Solo se guarda su parte pública y
  *   siguen en el documento DID para siempre.
  */
 export interface KeyRing {
   did: string;
-  active: Ed25519KeyPair;
+  active: Ed25519KeyPair | PublicOnlyKey;
   retiredPublicKeys: readonly string[];
+}
+
+export function canSign(ring: KeyRing): ring is KeyRing & { active: Ed25519KeyPair } {
+  return typeof (ring.active as Partial<Ed25519KeyPair>).signer === "function";
 }
 
 export async function keyPairFromSeed(did: string, seed: string): Promise<Ed25519KeyPair> {
@@ -55,10 +66,23 @@ export async function keyPairFromSeed(did: string, seed: string): Promise<Ed2551
 
 export async function createKeyRing(options: {
   did: string;
-  signingKeySeed: string;
+  /** La semilla privada (puede firmar) o, en su lugar, solo la clave pública activa. */
+  signingKeySeed?: string;
+  activePublicKey?: string;
   retiredPublicKeys?: readonly string[];
 }): Promise<KeyRing> {
-  const active = await keyPairFromSeed(options.did, options.signingKeySeed);
+  let active: Ed25519KeyPair | PublicOnlyKey;
+  if (options.signingKeySeed) {
+    active = await keyPairFromSeed(options.did, options.signingKeySeed);
+    if (options.activePublicKey && options.activePublicKey.trim() !== active.publicKeyMultibase) {
+      throw new Error("POPICERT_PUBLIC_KEY no corresponde a la clave de firma: revisa la configuración.");
+    }
+  } else if (options.activePublicKey) {
+    const publicKeyMultibase = assertPublicKeyMultibase(options.activePublicKey.trim());
+    active = { id: verificationMethodId(options.did, publicKeyMultibase), publicKeyMultibase };
+  } else {
+    throw new Error("Hace falta la clave de firma o, para solo verificar, la clave pública activa.");
+  }
   const retiredPublicKeys = (options.retiredPublicKeys ?? [])
     .map((key) => assertPublicKeyMultibase(key.trim()))
     .filter((key) => key !== active.publicKeyMultibase);

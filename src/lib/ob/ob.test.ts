@@ -82,12 +82,12 @@ describe("emisión y verificación Open Badges 3.0", () => {
 
   it("emite una OpenBadgeCredential firmada con eddsa-rdfc-2022 que verifica", async () => {
     expect(signed.type).toEqual(["VerifiableCredential", "OpenBadgeCredential"]);
-    expect(signed.issuer.id).toBe("did:web:certificados.popiai.es");
+    expect(signed.issuer.id).toBe("did:web:cert.popiai.es");
     expect(signed.proof).toMatchObject({
       type: "DataIntegrityProof",
       cryptosuite: "eddsa-rdfc-2022",
       proofPurpose: "assertionMethod",
-      verificationMethod: `did:web:certificados.popiai.es#${ctx.keyRing.active.publicKeyMultibase}`,
+      verificationMethod: `did:web:cert.popiai.es#${ctx.keyRing.active.publicKeyMultibase}`,
     });
 
     const report = await verifyWith(ctx, signed);
@@ -171,7 +171,7 @@ describe("emisión y verificación Open Badges 3.0", () => {
   });
 
   it("rechaza una credencial firmada con una clave que no está en el documento DID", async () => {
-    // Alguien con otra clave se hace pasar por did:web:certificados.popiai.es.
+    // Alguien con otra clave se hace pasar por did:web:cert.popiai.es.
     const impostor = await testIssuerContext(TEST_SEED_EVIL);
     const forged = await issue(impostor);
     expect(forged.issuer.id).toBe(ctx.did);
@@ -204,11 +204,11 @@ describe("emisión y verificación Open Badges 3.0", () => {
   it("con credentialStatus no da por buena la credencial si no se puede comprobar el estado", async () => {
     const withStatus = await issue(ctx, {
       credentialStatus: {
-        id: "https://certificados.popiai.es/status/1#94567",
+        id: "https://cert.popiai.es/status/1#94567",
         type: "BitstringStatusListEntry",
         statusPurpose: "revocation",
         statusListIndex: "94567",
-        statusListCredential: "https://certificados.popiai.es/status/1",
+        statusListCredential: "https://cert.popiai.es/status/1",
       },
     });
     const unchecked = await verifyWith(ctx, withStatus);

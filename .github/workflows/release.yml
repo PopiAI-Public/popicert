@@ -44,3 +44,25 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+      # La variante del admin tras Tailscale (Dockerfile, stage `admin`): vX.Y.Z-admin.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: admin
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/popiai-public/popicert:${{ github.ref_name }}-admin
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+
+  deploy:
+    name: Desplegar en link
+    needs: image
+    permissions:
+      contents: read
+      id-token: write # identidad federada de Tailscale
+    uses: ./.github/workflows/deploy.yml
+    with:
+      version: ${{ github.ref_name }}
+    # Sin `secrets: inherit`: Deploy solo usa los del environment `link`, que
+    # le llegan por su `environment:`. Así no recibe nada más del repositorio.

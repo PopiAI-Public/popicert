@@ -1,0 +1,154 @@
+# PopiCert en link (servidores de PopiAI, repo PopiAI/Popi-AI-servers).
+#
+# Lo despliega .github/workflows/deploy.yml con `docker stack deploy` por SSH
+# (usuario deploy-popicert, que solo puede hablar con Docker). Ver
+# docs/despliegue.md.
+#
+#   popicert-web    La web pública: cert.popiai.es. Solo en la red
+#                   `public`, a la que llega cloudflared (Cloudflare Tunnel).
+#                   Sin admin y sin la clave de firma: solo verifica. Entra en
+#                   la base de datos con popicert_web, de solo lectura, y no
+#                   aplica migraciones: espera a que las aplique el admin.
+#   popicert-admin  El admin, solo en el tailnet: tailscale serve en
+#                   https://popicert-admin.<tailnet>.ts.net con la identidad de
+#                   quien entra. Firma y revoca. No está en `public` ni en `proxy`.
+#   popicert-db     PostgreSQL. Solo en la red del stack.
+#   db-dump         Volcado diario a `pg-dumps`, que copia Duplicati.
+#
+# Los secretos son secretos de Swarm creados a mano una vez (docs/despliegue.md);
+# nunca pasan por el CI. Lo demás sale de deploy/link/link.env.
+
+services:
+  popicert-web:
+    image: ghcr.io/popiai-public/popicert:${POPICERT_VERSION:?}
+    environment:
+      PUBLIC_URL: https://cert.popiai.es
+      # Sin ADMIN_HOST: el admin no existe en este contenedor.
+      POPICERT_PUBLIC_KEY: ${POPICERT_PUBLIC_KEY:?}
+      POPICERT_RETIRED_PUBLIC_KEYS: ${POPICERT_RETIRED_PUBLIC_KEYS:-}
+      DATABASE_HOST: popicert-db
+      DATABASE_USER: popicert_web
+      DATABASE_PASSWORD_FILE: /run/secrets/popicert_web_db_password
+      MIGRATIONS: wait
+      LINKEDIN_ORGANIZATION_ID: "109129476"
+    secrets:
+      - popicert_web_db_password
+    networks:
+      # El nombre del servicio es el que usa la ruta del túnel: http://popicert-web:3000
+      - public
+      - popicert
+    deploy:
+      replicas: 1
+      update_config:
+        order: start-first
+      placement:
+        constraints: [node.role == manager]
+
+  popicert-admin:
+    image: ghcr.io/popiai-public/popicert:${POPICERT_VERSION:?}-admin
+    environment:
+      PUBLIC_URL: https://cert.popiai.es
+      ADMIN_AUTH: tailscale
+      ADMIN_HOST: ${POPICERT_ADMIN_HOST:?}
+      ADMIN_EMAILS: ${POPICERT_ADMIN_EMAILS:?}
+      POPICERT_SIGNING_KEY_FILE: /run/secrets/popicert_signing_key
+      POPICERT_PUBLIC_KEY: ${POPICERT_PUBLIC_KEY:?}
+      POPICERT_RETIRED_PUBLIC_KEYS: ${POPICERT_RETIRED_PUBLIC_KEYS:-}
+      DATABASE_HOST: popicert-db
+      DATABASE_PASSWORD_FILE: /run/secrets/popicert_db_password
+      # Tras las migraciones, pone esta contraseña al rol de solo lectura de la web.
+      WEB_DATABASE_PASSWORD_FILE: /run/secrets/popicert_web_db_password
+      LINKEDIN_ORGANIZATION_ID: "109129476"
+      TS_HOSTNAME: popicert-admin
+      TS_AUTHKEY_FILE: /run/secrets/popicert_ts_authkey
+      TS_TAGS: tag:popicert-admin
+    secrets:
+      - popicert_signing_key
+      - popicert_db_password
+      - popicert_web_db_password
+      - popicert_ts_authkey
+    volumes:
+      - ts-state:/var/lib/tailscale
+    networks:
+      # Solo la red del stack (con salida a internet, para Tailscale).
+      - popicert
+    deploy:
+      replicas: 1
+      # Un solo nodo de Tailscale con ese estado: nunca dos a la vez.
+      update_config:
+        order: stop-first
+      placement:
+        constraints: [node.role == manager]
+
+  popicert-db:
+    image: postgres:17.12
+    environment:
+      POSTGRES_DB: popicert
+      POSTGRES_USER: popicert
+      POSTGRES_PASSWORD_FILE: /run/secrets/popicert_db_password
+    secrets:
+      - popicert_db_password
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    networks:
+      - popicert
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U popicert -d popicert"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+
+  db-dump:
+    # La misma imagen que popicert-db: pg_dump no vuelca un servidor de una versión mayor más nueva.
+    image: postgres:17.12
+    environment:
+      PGHOST: popicert-db
+      PGUSER: popicert
+      PGDATABASE: popicert
+    secrets:
+      - popicert_db_password
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        PGPASSWORD=$$(cat /run/secrets/popicert_db_password); export PGPASSWORD
+        mkdir -p /dumps/popicert
+        while true; do
+          sleep 300
+          pg_dump -Fc -f /dumps/popicert/popicert-$$(date +%F).dump && echo "dump OK"
+          find /dumps/popicert -name '*.dump' -mtime +30 -delete
+          sleep 86100
+        done
+    volumes:
+      - pg-dumps:/dumps
+    networks:
+      - popicert
+    deploy:
+      placement:
+        constraints: [node.role == manager]
+
+networks:
+  public:
+    external: true
+  popicert:
+    driver: overlay
+
+volumes:
+  # Con este nombre, Duplicati lo excluye: la base de datos se copia por el volcado.
+  db-data:
+  ts-state:
+  pg-dumps:
+    name: pg-dumps
+    external: true
+
+secrets:
+  popicert_signing_key:
+    external: true
+  popicert_db_password:
+    external: true
+  popicert_web_db_password:
+    external: true
+  popicert_ts_authkey:
+    external: true

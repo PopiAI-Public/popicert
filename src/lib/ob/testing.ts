@@ -2,7 +2,7 @@
 import { buildOpenBadgeCredential, type CredentialInput } from "./credential";
 import { createIssuerContext, type IssuerContext } from "./issuer";
 
-export const TEST_PUBLIC_URL = "https://certificados.popiai.es";
+export const TEST_PUBLIC_URL = "https://cert.popiai.es";
 
 /** Semillas fijas y públicas, solo para tests: cada una genera siempre la misma clave. */
 export const TEST_SEED_A = Buffer.alloc(32, 0xa1).toString("base64url");

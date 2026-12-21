@@ -9,7 +9,7 @@ if (process.env.CI && !url) {
   throw new Error("En la CI los tests de integración necesitan DATABASE_URL.");
 }
 
-const PUBLIC_URL = "https://certificados.popiai.es";
+const PUBLIC_URL = "https://cert.popiai.es";
 const ADMIN = "info@popiai.es";
 
 describe.skipIf(!url)("página pública del certificado", async () => {
@@ -86,7 +86,7 @@ describe.skipIf(!url)("página pública del certificado", async () => {
   it("la misma URL da la credencial con Accept JSON y la página con un navegador", async () => {
     const certificate = await issue();
     const as = (accept: string) =>
-      proxy(new NextRequest(`${PUBLIC_URL}/c/${certificate.code}`, { headers: { host: "certificados.popiai.es", accept, "cf-connecting-ip": `203.0.113.${accept.length % 200}` } }));
+      proxy(new NextRequest(`${PUBLIC_URL}/c/${certificate.code}`, { headers: { host: "cert.popiai.es", accept, "cf-connecting-ip": `203.0.113.${accept.length % 200}` } }));
     const json = await as("application/ld+json");
     expect(json.headers.get("x-middleware-rewrite")).toBe(`${PUBLIC_URL}/c/${certificate.code}/credencial.json`);
     expect(json.headers.get("vary")).toBe("Accept");

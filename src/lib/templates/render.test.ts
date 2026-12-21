@@ -10,7 +10,7 @@ import { fillTemplate, renderPdf, type FillInput } from "./render";
 import { sanitizeSvg } from "./sanitize";
 import { decodeQrFromPdf, EXAMPLE_VALUES, exampleFonts, exampleSvg, hasPoppler, pdfInfo, pdfText } from "./testing";
 
-const URL = "https://certificados.popiai.es/c/ABCD234567";
+const URL = "https://cert.popiai.es/c/ABCD234567";
 const DATE = new Date("2026-11-27T10:00:00Z");
 const PNG_1PX =
   "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";

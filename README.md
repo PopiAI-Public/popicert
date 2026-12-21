@@ -40,6 +40,7 @@ en la propia web o con un verificador externo de Open Badges 3.0.
   - Búsqueda por nombre o código, revocación con motivo, ocultación a petición del asistente (RGPD)
     y PDF del certificado con la credencial firmada adjunta.
   - Registro de auditoría de cada acción, con el email de Access.
+  - MCP para gestionarlo con un agente: consultar, emitir, ocultar y revocar ([docs/mcp.md](docs/mcp.md)).
 - **Página pública del certificado** en `/c/<código>` ✅
   - Estado (válido o revocado, con fecha y motivo), formación, insignia y los campos públicos de la
     plantilla, sacados de la credencial firmada: la página y el JSON dicen siempre lo mismo.
@@ -52,6 +53,13 @@ en la propia web o con un verificador externo de Open Badges 3.0.
 Sin cuentas de usuario ni registro: solo se puede emitir desde el panel protegido.
 El admin vive en otro host, tras Cloudflare Access, y la app valida el token de
 Access en cada petición. Detalles en [docs/seguridad.md](docs/seguridad.md).
+
+## Producción
+
+En link, uno de los servidores de PopiAI (Docker Swarm): la web pública por
+Cloudflare Tunnel y el admin solo en el tailnet, con la identidad de Tailscale.
+El stack está en `deploy/link/` y lo despliega el CI al publicar una versión.
+Todo el detalle, y el alta, en [docs/despliegue.md](docs/despliegue.md).
 
 ## Stack
 
