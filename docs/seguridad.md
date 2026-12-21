@@ -70,6 +70,13 @@ con `mode: "no-cors"` y cuerpo `text/plain` no necesita preflight). Por eso
 Hay un test por cada forma de intentarlo (otra web, otro subdominio de
 `luismi.dev`, `Origin: null`, sin `Origin`, `text/plain`).
 
+La única excepción es el MCP del admin (`/api/admin/mcp`, ver `docs/mcp.md`),
+que usa un agente y no un navegador: acepta además escrituras **sin** `Origin`
+ni `Sec-Fetch-Site` si son `application/json`. Un navegador no puede mandar
+eso a otro origen: siempre pone `Origin` en un POST de otro origen, y un JSON
+necesita preflight, que el admin no contesta con CORS. Con `Origin`, tiene que
+ser el del admin, como en el resto.
+
 ### 4. Segunda comprobación en cada handler
 
 El proxy no es la única barrera. Cada handler de `/api/admin` va envuelto en

@@ -184,12 +184,35 @@ export function isSameOriginWrite(request: Request): boolean {
   }
 }
 
-/** Envuelve un handler del admin: comprueba la autenticación y el origen antes de ejecutarlo. */
+/**
+ * Escritura de un cliente que no es un navegador (el MCP del admin): sin `Origin`
+ * ni `Sec-Fetch-Site`, y con el cuerpo en `application/json`.
+ *
+ * No abre la puerta al CSRF: un navegador siempre manda `Origin` en un POST a
+ * otro origen, y un `application/json` a otro origen necesita preflight, que el
+ * admin no contesta con CORS, así que el navegador no llega a mandarlo. Si la
+ * petición sí trae `Origin` (o `Sec-Fetch-Site`), se exige lo mismo que al resto
+ * del admin: que venga del propio admin (el MCP lo pide para evitar el DNS rebinding).
+ */
+export function isNonBrowserJsonWrite(request: Request): boolean {
+  if (isSameOriginWrite(request)) return true;
+  if (request.headers.has("origin") || request.headers.has("sec-fetch-site")) return false;
+  const type = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
+  return type === "application/json";
+}
+
+/**
+ * Envuelve un handler del admin: comprueba la autenticación y el origen antes de
+ * ejecutarlo. `clients: "non-browser"` acepta además escrituras JSON de clientes
+ * que no son navegadores (ver `isNonBrowserJsonWrite`); solo para el MCP.
+ */
 export function adminHandler<C>(
   handler: (request: Request, context: C, admin: { email: string }) => Promise<Response>,
+  options: { clients?: "browser" | "non-browser" } = {},
 ): (request: Request, context: C) => Promise<Response> {
+  const originOk = options.clients === "non-browser" ? isNonBrowserJsonWrite : isSameOriginWrite;
   return async (request, context) => {
-    if (!isSameOriginWrite(request)) return forbidden();
+    if (!originOk(request)) return forbidden();
     let admin: { email: string };
     try {
       admin = await requireAdmin(request);

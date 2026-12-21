@@ -54,6 +54,7 @@ describe.skipIf(!url)("API de formaciones y certificados del admin", async () =>
     revoke: await import("@/app/api/admin/certificados/[id]/revocacion/route"),
     hide: await import("@/app/api/admin/certificados/[id]/ocultacion/route"),
     audit: await import("@/app/api/admin/auditoria/route"),
+    mcp: await import("@/app/api/admin/mcp/route"),
   };
   const publicBadge = await import("@/app/insignias/[file]/route");
 

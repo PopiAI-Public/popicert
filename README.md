@@ -40,6 +40,7 @@ en la propia web o con un verificador externo de Open Badges 3.0.
   - Búsqueda por nombre o código, revocación con motivo, ocultación a petición del asistente (RGPD)
     y PDF del certificado con la credencial firmada adjunta.
   - Registro de auditoría de cada acción, con el email de Access.
+  - MCP para gestionarlo con un agente: consultar, emitir, ocultar y revocar ([docs/mcp.md](docs/mcp.md)).
 - **Página pública del certificado** en `/c/<código>` ✅
   - Estado (válido o revocado, con fecha y motivo), formación, insignia y los campos públicos de la
     plantilla, sacados de la credencial firmada: la página y el JSON dicen siempre lo mismo.
