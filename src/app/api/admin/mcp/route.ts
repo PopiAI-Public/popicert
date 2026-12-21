@@ -1,6 +1,6 @@
 import { getPrisma } from "@/lib/db";
 import { issueContext, json } from "@/lib/issuance/http";
-import { handleMcpMessage, JSONRPC_ERRORS, MAX_MCP_BODY_BYTES, SUPPORTED_PROTOCOL_VERSIONS } from "@/lib/mcp/protocol";
+import { handleMcpMessage, JSONRPC_ERRORS, MAX_MCP_BODY_BYTES, readBodyLimited, SUPPORTED_PROTOCOL_VERSIONS } from "@/lib/mcp/protocol";
 import { mcpActor, popicertMcp, type McpContext } from "@/lib/mcp/tools";
 import { adminHandler } from "@/lib/security/access";
 
@@ -24,8 +24,8 @@ export const POST = adminHandler(
     if (type !== "application/json") return rpcError(JSONRPC_ERRORS.invalidRequest, "El cuerpo tiene que ser JSON (Content-Type: application/json).", 415);
     const length = Number(request.headers.get("content-length"));
     if (Number.isFinite(length) && length > MAX_MCP_BODY_BYTES) return rpcError(JSONRPC_ERRORS.invalidRequest, "La petición es demasiado grande.", 413);
-    const text = await request.text();
-    if (Buffer.byteLength(text, "utf8") > MAX_MCP_BODY_BYTES) return rpcError(JSONRPC_ERRORS.invalidRequest, "La petición es demasiado grande.", 413);
+    const text = await readBodyLimited(request, MAX_MCP_BODY_BYTES);
+    if (text === null) return rpcError(JSONRPC_ERRORS.invalidRequest, "La petición es demasiado grande.", 413);
 
     let message: unknown;
     try {

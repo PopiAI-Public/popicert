@@ -9,8 +9,11 @@
  */
 import { z } from "zod";
 
-/** Versiones del protocolo que entiende el servidor, la más reciente primero. */
-export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"] as const;
+/**
+ * Versiones del protocolo que entiende el servidor, la más reciente primero.
+ * No está 2025-03-26: exige aceptar lotes JSON-RPC, y aquí no se aceptan.
+ */
+export const SUPPORTED_PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18"] as const;
 
 /** Lo más grande que se acepta en una petición: un CSV de 1 MB en JSON, con margen. */
 export const MAX_MCP_BODY_BYTES = 2 * 1024 * 1024;
@@ -89,6 +92,28 @@ interface JsonRpcRequest {
 }
 
 export type McpReply = { status: 200; body: unknown } | { status: 202 } | { status: 400; body: unknown };
+
+/**
+ * Lee el cuerpo de la petición sin pasar de `max` bytes, aunque no traiga
+ * `Content-Length` (cuerpo por trozos). `null` si pasa del límite.
+ */
+export async function readBodyLimited(request: Request, max: number): Promise<string | null> {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 const rpcError = (id: JsonRpcId | null, code: number, message: string) => ({ jsonrpc: "2.0", id, error: { code, message } });
 const rpcResult = (id: JsonRpcId, result: unknown) => ({ jsonrpc: "2.0", id, result });
@@ -176,7 +201,9 @@ export async function handleMcpMessage<Ctx>(server: McpServer<Ctx>, message: unk
       } catch (error) {
         const known = error instanceof ToolError ? error : server.toolError(error);
         if (known) return { status: 200, body: rpcResult(id, textResult(known.message, true)) };
-        throw error;
+        // Un fallo del servidor (la base de datos caída…): al log, y al agente un error JSON-RPC sin detalles.
+        console.error(`MCP: fallo en la herramienta ${tool.name}`, error);
+        return { status: 200, body: rpcError(id, JSONRPC_ERRORS.internal, "Error interno del servidor.") };
       }
     }
     default:

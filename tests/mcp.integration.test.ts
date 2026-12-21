@@ -51,7 +51,8 @@ describe.skipIf(!url)("MCP del admin", async () => {
   }
 
   async function setup() {
-    const prepared = await prepareTemplate({ svg: exampleSvg(), fonts: await exampleFonts(), publicUrl: PUBLIC_URL });
+    // Con un campo privado (el DNI), para ver que el agente no lo recibe sin pedirlo.
+    const prepared = await prepareTemplate({ svg: exampleSvg().replace("{{nombre}}", "{{nombre}} · DNI {{dni}}"), fonts: await exampleFonts(), publicUrl: PUBLIC_URL });
     const { versionId } = await createTemplate(prisma, { name: "Diploma estándar", prepared, actorEmail: EMAIL });
     const { value } = await call("crear_formacion", {
       nombre: "IA generativa para pymes",
@@ -92,6 +93,17 @@ describe.skipIf(!url)("MCP del admin", async () => {
     const detail = (await call("ver_certificado", { certificadoId: issued.certificate.id })).value as Record<string, unknown>;
     expect(detail).toMatchObject({ estado: "válido", enlaces: { publico: `${PUBLIC_URL}/c/${issued.certificate.code}`, pdfAdmin: expect.stringContaining(ADMIN_HOST) } });
     expect(detail).not.toHaveProperty("credential");
+    // Sin pedirlos, ni el email ni los campos privados: van al proveedor del modelo.
+    expect(detail).not.toHaveProperty("recipientEmail");
+    expect(found.certificados[0]).not.toHaveProperty("recipientEmail");
+    const full = (await call("ver_certificado", { certificadoId: issued.certificate.id, incluirPrivados: true })).value as Record<string, unknown>;
+    expect(full).toMatchObject({ recipientEmail: "ana@example.com", attendeeValues: { nombre: "Ana Pérez" } });
+    const bea = (await call("emitir_certificado", { formacionId: id, valores: { nombre: "Bea Ruiz", dni: "12345678Z" } })).value as { certificate: { id: string } };
+    const beaView = (await call("ver_certificado", { certificadoId: bea.certificate.id })).value as { attendeeValues: Record<string, string>; camposPrivadosOmitidos: string[] };
+    expect(beaView.attendeeValues).toEqual({ nombre: "Bea Ruiz" });
+    expect(beaView.camposPrivadosOmitidos).toEqual(["dni"]);
+    expect(JSON.stringify(beaView)).not.toContain("12345678Z");
+    expect(((await call("ver_certificado", { certificadoId: bea.certificate.id, incluirPrivados: true })).value as { attendeeValues: Record<string, string> }).attendeeValues.dni).toBe("12345678Z");
 
     // Ocultar exige motivo y no revoca.
     expect((await call("ocultar_certificado", { certificadoId: issued.certificate.id, oculto: true })).isError).toBe(true);
@@ -126,6 +138,14 @@ describe.skipIf(!url)("MCP del admin", async () => {
     const edited = (await call("editar_formacion", { formacionId: id, horas: 10 })).value as { formacion: { name: string; hours: number; trainingValues: Record<string, string> } };
     expect(edited.formacion).toMatchObject({ name: "IA generativa para pymes", hours: 10 });
     expect(edited.formacion.trainingValues.lugar).toBe("Valencia");
+
+    // Un valor de la formación: los demás se conservan.
+    const fecha = (await call("editar_formacion", { formacionId: id, valoresFormacion: { fecha: "12 de enero de 2027" } })).value as { formacion: { trainingValues: Record<string, string> } };
+    expect(fecha.formacion.trainingValues).toMatchObject({ fecha: "12 de enero de 2027", lugar: "Valencia" });
+    // Y "" deja uno vacío.
+    const sinLugar = (await call("editar_formacion", { formacionId: id, valoresFormacion: { lugar: "" } })).value as { formacion: { trainingValues: Record<string, string> } };
+    expect(sinLugar.formacion.trainingValues.lugar ?? "").toBe("");
+    expect(sinLugar.formacion.trainingValues.fecha).toBe("12 de enero de 2027");
 
     await call("archivar_formacion", { formacionId: id, archivada: true });
     const blocked = await call("emitir_certificado", { formacionId: id, valores: { nombre: "Ana" } });

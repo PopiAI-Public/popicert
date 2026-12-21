@@ -4,6 +4,15 @@
 > (KAN-15: «texto de privacidad revisado»). Lo que está entre [corchetes] hay que
 > decidirlo.
 
+## Agentes de IA (MCP del admin)
+
+[Decidir.] El admin se puede usar con un agente de IA (`docs/mcp.md`). Si se
+usa, los datos que consulte o emita (nombre, email, DNI) se envían al
+proveedor del modelo, que es encargado del tratamiento: hace falta su contrato
+de encargo (DPA), saber dónde trata los datos y cuánto los conserva, y
+mencionarlo en el registro de actividades. Mientras no esté decidido, no usar
+el MCP con datos reales.
+
 ## Aviso corto para los asistentes
 
 Para el email de emisión (KAN-14) y la página del certificado:

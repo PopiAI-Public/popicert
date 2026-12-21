@@ -1,5 +1,5 @@
 // MCP del admin: el protocolo y la ruta, sin base de datos (lo que toca datos está en tests/mcp.integration.test.ts).
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { resetConfigCache } from "@/lib/config";
 import { isNonBrowserJsonWrite } from "@/lib/security/access";
@@ -51,8 +51,10 @@ describe("protocolo MCP", () => {
       status: 200,
       body: { jsonrpc: "2.0", id: 1, result: { protocolVersion: "2025-06-18", capabilities: { tools: { listChanged: false } }, serverInfo: { name: "prueba" }, instructions: "Instrucciones." } },
     });
-    const unknown = await call(rpc("initialize", { protocolVersion: "1999-01-01" }));
-    expect(unknown).toMatchObject({ body: { result: { protocolVersion: "2025-11-25" } } });
+    // Las que no entiende (2025-03-26 exige lotes), la más reciente.
+    for (const version of ["1999-01-01", "2025-03-26"]) {
+      expect(await call(rpc("initialize", { protocolVersion: version }))).toMatchObject({ body: { result: { protocolVersion: "2025-11-25" } } });
+    }
   });
 
   it("las notificaciones y las respuestas del cliente: 202 sin cuerpo", async () => {
@@ -96,10 +98,14 @@ describe("protocolo MCP", () => {
     expect(await call(rpc("tools/call", { name: "borrar_todo" }))).toMatchObject({ body: { error: { code: JSONRPC_ERRORS.invalidParams } } });
   });
 
-  it("los errores conocidos llegan al agente como error de la herramienta; los demás, para arriba", async () => {
+  it("los errores conocidos llegan al agente como error de la herramienta; los demás, como error interno sin detalles", async () => {
     expect(await call(rpc("tools/call", { name: "fallar", arguments: { como: "tool" } }))).toMatchObject({ body: { result: { isError: true, content: [{ text: "No se puede." }] } } });
     expect(await call(rpc("tools/call", { name: "fallar", arguments: { como: "app" } }))).toMatchObject({ body: { result: { isError: true, content: [{ text: "Error conocido de la app." }] } } });
-    await expect(call(rpc("tools/call", { name: "fallar", arguments: { como: "bug" } }))).rejects.toThrow("bug");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const bug = await call(rpc("tools/call", { name: "fallar", arguments: { como: "bug" } }));
+    expect(bug).toEqual({ status: 200, body: { jsonrpc: "2.0", id: 1, error: { code: JSONRPC_ERRORS.internal, message: "Error interno del servidor." } } });
+    expect(log).toHaveBeenCalledOnce();
+    log.mockRestore();
   });
 });
 
@@ -187,6 +193,27 @@ describe("ruta /api/admin/mcp (admin con Tailscale)", async () => {
     expect(isNonBrowserJsonWrite(req({ "content-type": "application/json; charset=utf-8" }))).toBe(true);
     expect(isNonBrowserJsonWrite(req({ "content-type": "application/x-www-form-urlencoded" }))).toBe(false);
     expect(isNonBrowserJsonWrite(req({}))).toBe(false);
+  });
+
+  it("una petición demasiado grande, aunque no diga su tamaño (por trozos): 413 sin leerla entera", async () => {
+    const big = new TextEncoder().encode("x".repeat(64 * 1024));
+    let sent = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Hasta 10 MB, mucho más que el límite de 2 MB.
+        if (sent > 10 * 1024 * 1024) return controller.close();
+        sent += big.byteLength;
+        controller.enqueue(big);
+      },
+    });
+    const request = new Request(`https://${ADMIN}/api/admin/mcp`, {
+      method: "POST",
+      body,
+      duplex: "half",
+      headers: { host: ADMIN, "content-type": "application/json", "tailscale-user-login": "luismi@popiai.es" },
+    } as RequestInit);
+    expect((await route.POST(request, undefined)).status).toBe(413);
+    expect(sent).toBeLessThan(3 * 1024 * 1024);
   });
 
   it("errores del transporte: JSON roto, versión desconocida, sin SSE", async () => {
