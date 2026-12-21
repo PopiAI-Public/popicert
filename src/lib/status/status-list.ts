@@ -15,7 +15,7 @@ export const STATUS_LIST_SIZE = 131_072;
 
 export const STATUS_PURPOSE = "revocation";
 
-/** URL pública de la lista `listId`: https://certificados.popiai.es/status/1 */
+/** URL pública de la lista `listId`: https://cert.popiai.es/status/1 */
 export function statusListUrl(publicUrl: string, listId: number): string {
   if (!Number.isInteger(listId) || listId < 1) throw new Error(`Número de lista no válido: ${listId}`);
   return `${publicUrl.replace(/\/+$/, "")}/status/${listId}`;

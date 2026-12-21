@@ -8,8 +8,8 @@ import { sampleCredentialInput, TEST_SEED_A, testIssuerContext } from "./testing
 
 describe("did:web", () => {
   it("deriva el DID del host público", () => {
-    expect(didWebFromUrl("https://certificados.popiai.es")).toBe("did:web:certificados.popiai.es");
-    expect(didWebFromUrl("https://certificados.popiai.es/")).toBe("did:web:certificados.popiai.es");
+    expect(didWebFromUrl("https://cert.popiai.es")).toBe("did:web:cert.popiai.es");
+    expect(didWebFromUrl("https://cert.popiai.es/")).toBe("did:web:cert.popiai.es");
     expect(didWebFromUrl("http://localhost:3000")).toBe("did:web:localhost%3A3000");
     expect(() => didWebFromUrl("https://example.com/sub")).toThrow();
   });

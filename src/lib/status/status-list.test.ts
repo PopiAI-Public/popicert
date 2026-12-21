@@ -14,7 +14,7 @@ import {
   statusListUrl,
 } from "./status-list";
 
-const PUBLIC_URL = "https://certificados.popiai.es";
+const PUBLIC_URL = "https://cert.popiai.es";
 const LIST_URL = `${PUBLIC_URL}/status/1`;
 const NOW = new Date("2026-11-27T10:00:00Z");
 

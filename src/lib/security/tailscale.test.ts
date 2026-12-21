@@ -68,7 +68,7 @@ describe("authenticateAdmin con ADMIN_AUTH=tailscale", () => {
 
   it("la cabecera no sirve en otro host (el público)", async () => {
     configure();
-    expect((await authenticateAdmin(h({ host: "certificados.popiai.es", "tailscale-user-login": "fran@popiai.es" }))).ok).toBe(false);
+    expect((await authenticateAdmin(h({ host: "cert.popiai.es", "tailscale-user-login": "fran@popiai.es" }))).ok).toBe(false);
   });
 
   it("un JWT de Access no sirve en modo tailscale, ni al revés", async () => {

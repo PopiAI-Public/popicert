@@ -3,7 +3,7 @@ import { hashedEmailIdentity, nameIdentity, type IdentityObject } from "./identi
 
 /** Perfil del emisor (`Profile` de Open Badges). */
 export interface IssuerProfile {
-  /** El DID del emisor, por ejemplo `did:web:certificados.popiai.es`. */
+  /** El DID del emisor, por ejemplo `did:web:cert.popiai.es`. */
   id: string;
   name: string;
   url?: string;
@@ -53,7 +53,7 @@ export function fieldResultId(achievementId: string, key: string): string {
 }
 
 export interface CredentialInput {
-  /** URL pública del certificado, por ejemplo https://certificados.popiai.es/c/ABCD234567 */
+  /** URL pública del certificado, por ejemplo https://cert.popiai.es/c/ABCD234567 */
   id: string;
   issuer: IssuerProfile;
   achievement: AchievementInput;

@@ -6,7 +6,7 @@ import { createKeyRing, didDocumentForKeyRing, type KeyRing } from "./keys";
 
 /** Todo lo que hace falta para firmar y verificar como PopiCert. */
 export interface IssuerContext {
-  /** URL pública sin barra final, por ejemplo https://certificados.popiai.es */
+  /** URL pública sin barra final, por ejemplo https://cert.popiai.es */
   publicUrl: string;
   did: string;
   profile: IssuerProfile;

@@ -19,11 +19,11 @@ verificarse.
 1. Genera la clave nueva:
 
    ```sh
-   npm run keygen -- https://certificados.popiai.es
+   npm run keygen -- https://cert.popiai.es
    ```
 
    Anota la **clave pública** de la clave **actual** antes de sustituirla. Si no
-   la tienes a mano, está en `https://certificados.popiai.es/.well-known/did.json`:
+   la tienes a mano, está en `https://cert.popiai.es/.well-known/did.json`:
    es la primera de `verificationMethod`.
 
 2. Guarda la semilla nueva en el gestor de contraseñas, junto a la anterior. No

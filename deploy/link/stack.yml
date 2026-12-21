@@ -4,7 +4,7 @@
 # (usuario deploy-popicert, que solo puede hablar con Docker). Ver
 # docs/despliegue.md.
 #
-#   popicert-web    La web pública: certificados.popiai.es. Solo en la red
+#   popicert-web    La web pública: cert.popiai.es. Solo en la red
 #                   `public`, a la que llega cloudflared (Cloudflare Tunnel).
 #                   Sin admin y sin la clave de firma: solo verifica.
 #   popicert-admin  El admin, solo en el tailnet: tailscale serve en
@@ -20,7 +20,7 @@ services:
   popicert-web:
     image: ghcr.io/popiai-public/popicert:${POPICERT_VERSION:?}
     environment:
-      PUBLIC_URL: https://certificados.popiai.es
+      PUBLIC_URL: https://cert.popiai.es
       # Sin ADMIN_HOST: el admin no existe en este contenedor.
       POPICERT_PUBLIC_KEY: ${POPICERT_PUBLIC_KEY:?}
       POPICERT_RETIRED_PUBLIC_KEYS: ${POPICERT_RETIRED_PUBLIC_KEYS:-}
@@ -43,7 +43,7 @@ services:
   popicert-admin:
     image: ghcr.io/popiai-public/popicert:${POPICERT_VERSION:?}-admin
     environment:
-      PUBLIC_URL: https://certificados.popiai.es
+      PUBLIC_URL: https://cert.popiai.es
       ADMIN_AUTH: tailscale
       ADMIN_HOST: ${POPICERT_ADMIN_HOST:?}
       ADMIN_EMAILS: ${POPICERT_ADMIN_EMAILS:?}

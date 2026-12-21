@@ -16,9 +16,9 @@ if (process.env.CI && !url) {
   throw new Error("En la CI los tests de integración necesitan DATABASE_URL.");
 }
 
-const PUBLIC_URL = "https://certificados.popiai.es";
+const PUBLIC_URL = "https://cert.popiai.es";
 const ADMIN_HOST = "certificados-admin.luismi.dev";
-const PUBLIC_HOST = "certificados.popiai.es";
+const PUBLIC_HOST = "cert.popiai.es";
 
 describe.skipIf(!url)("API de formaciones y certificados del admin", async () => {
   Object.assign(process.env, {

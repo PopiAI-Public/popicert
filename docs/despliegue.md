@@ -6,7 +6,7 @@ repo (`deploy/link/stack.yml`) y lo despliega su propio CI
 (`.github/workflows/deploy.yml`) al publicar una versión.
 
 ```
- Internet ──► Cloudflare (certificados.popiai.es, custom hostname) ──► túnel «link»
+ Internet ──► Cloudflare (cert.popiai.es, custom hostname) ──────► túnel «link»
                                                                          │ red public
                                                               popicert-web :3000   (solo verifica)
                                                                          │ red popicert
@@ -56,7 +56,7 @@ Swarm, que Docker guarda cifrados.
 
 ```bash
 # Clave de firma. Imprime el DID, la clave pública y la semilla.
-npm run keygen -- https://certificados.popiai.es
+npm run keygen -- https://cert.popiai.es
 #  1. La semilla, al gestor de contraseñas («PopiCert · producción»).
 #  2. Desde allí (portapapeles), a Swarm:
 pbpaste | tr -d '\n' | docker --context link secret create popicert_signing_key -
@@ -138,16 +138,16 @@ tailnet: tiene que devolver tu email.
 ### 8. Cloudflare (cuenta del túnel `link`) e IONOS
 
 `popiai.es` sigue en IONOS (no se mueve a Cloudflare), así que
-`certificados.popiai.es` entra por **Cloudflare for SaaS**:
+`cert.popiai.es` entra por **Cloudflare for SaaS**:
 
 1. Una zona de PopiAI en la cuenta de Cloudflare del túnel `link`, que hace de
    proveedora. En ella, un registro para el origen de reserva (p. ej.
-   `certificados-origin.<zona>`), con proxy, hacia el túnel.
+   `cert-origin.<zona>`), con proxy, hacia el túnel.
 2. *SSL/TLS → Custom Hostnames*: origen de reserva ese registro, y el custom
-   hostname `certificados.popiai.es` (validación HTTP).
-3. En el túnel `link`, *Public hostname*: `certificados.popiai.es` →
+   hostname `cert.popiai.es` (validación HTTP).
+3. En el túnel `link`, *Public hostname*: `cert.popiai.es` →
    `HTTP` → `popicert-web:3000`.
-4. **En IONOS**: CNAME `certificados` → el origen de reserva. Cuando el custom
+4. **En IONOS**: CNAME `cert` → el origen de reserva. Cuando el custom
    hostname pase a activo, Cloudflare emite el certificado.
 5. HSTS para el custom hostname (*SSL/TLS → Edge Certificates*).
 
@@ -165,9 +165,9 @@ tailnet: tiene que devolver tu email.
 ## Comprobar desde fuera
 
 ```bash
-curl -s https://certificados.popiai.es/api/health
-curl -s https://certificados.popiai.es/.well-known/did.json   # el DID y la clave pública
-curl -s -o /dev/null -w '%{http_code}\n' https://certificados.popiai.es/admin      # 404
+curl -s https://cert.popiai.es/api/health
+curl -s https://cert.popiai.es/.well-known/did.json   # el DID y la clave pública
+curl -s -o /dev/null -w '%{http_code}\n' https://cert.popiai.es/admin      # 404
 ```
 
 Y, sin estar en el tailnet, `popicert-admin.<tailnet>.ts.net` no resuelve ni responde.

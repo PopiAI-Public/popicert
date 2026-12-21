@@ -12,7 +12,7 @@ if (process.env.CI && !url) {
   throw new Error("En la CI los tests de integración necesitan DATABASE_URL.");
 }
 
-const PUBLIC_URL = "https://certificados.popiai.es";
+const PUBLIC_URL = "https://cert.popiai.es";
 const ACTOR = "info@popiai.es";
 const DATE = new Date("2026-11-27T10:00:00Z");
 

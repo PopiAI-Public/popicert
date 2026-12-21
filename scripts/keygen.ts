@@ -1,6 +1,6 @@
 // Genera una clave de firma nueva para PopiCert.
 //
-//   npm run keygen -- https://certificados.popiai.es
+//   npm run keygen -- https://cert.popiai.es
 //
 // Imprime la semilla (SECRETA: va al secreto del despliegue y al gestor de
 // contraseñas) y la clave pública (no secreta: hay que anotarla para cuando se
@@ -8,7 +8,7 @@
 import { didWebFromUrl } from "../src/lib/ob/did";
 import { generateSigningKeySeed, keyPairFromSeed } from "../src/lib/ob/keys";
 
-const publicUrl = process.argv[2] ?? process.env.PUBLIC_URL ?? "https://certificados.popiai.es";
+const publicUrl = process.argv[2] ?? process.env.PUBLIC_URL ?? "https://cert.popiai.es";
 const did = didWebFromUrl(publicUrl);
 const seed = generateSigningKeySeed();
 const keyPair = await keyPairFromSeed(did, seed);

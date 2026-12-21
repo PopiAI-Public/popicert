@@ -58,7 +58,7 @@ describe("Añadir a LinkedIn", () => {
           achievement: { name: "IA generativa & pymes", description: "", criteria: "", image: null },
           // 31 de diciembre a las 23:30 UTC ya es 1 de enero en Madrid.
           issuedAt: new Date("2026-12-31T23:30:00Z"),
-          url: "https://certificados.popiai.es/c/ABCD234567",
+          url: "https://cert.popiai.es/c/ABCD234567",
           code: "ABCD234567",
         },
         "109129476",
@@ -71,7 +71,7 @@ describe("Añadir a LinkedIn", () => {
       organizationId: "109129476",
       issueYear: "2027",
       issueMonth: "1",
-      certUrl: "https://certificados.popiai.es/c/ABCD234567",
+      certUrl: "https://cert.popiai.es/c/ABCD234567",
       certId: "ABCD234567",
     });
   });

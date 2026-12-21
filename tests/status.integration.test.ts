@@ -69,11 +69,11 @@ describe.skipIf(!url)("revocación con Bitstring Status List", async () => {
   it("emitir, verificar (válido), revocar y verificar (revocado)", async () => {
     const { allocated, credential } = await emit();
     expect(credential.credentialStatus).toEqual({
-      id: `https://certificados.popiai.es/status/1#${allocated.index}`,
+      id: `https://cert.popiai.es/status/1#${allocated.index}`,
       type: "BitstringStatusListEntry",
       statusPurpose: "revocation",
       statusListIndex: String(allocated.index),
-      statusListCredential: "https://certificados.popiai.es/status/1",
+      statusListCredential: "https://cert.popiai.es/status/1",
     });
 
     const before = await verify(credential);

@@ -14,7 +14,7 @@ vi.mock("jose", async (importOriginal) => {
   };
 });
 
-const PUBLIC_HOST = "certificados.popiai.es";
+const PUBLIC_HOST = "cert.popiai.es";
 const ADMIN_HOST = "certificados-admin.luismi.dev";
 const ENV = {
   PUBLIC_URL: `https://${PUBLIC_HOST}`,

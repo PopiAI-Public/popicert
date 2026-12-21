@@ -8,7 +8,7 @@
 
 Para el email de emisión (KAN-14) y la página del certificado:
 
-> Tu certificado tiene una página pública en certificados.popiai.es con tu
+> Tu certificado tiene una página pública en cert.popiai.es con tu
 > nombre y la formación que has hecho, para que puedas compartirlo y cualquiera
 > pueda comprobar que es auténtico. Si prefieres que no sea público, escríbenos a
 > info@popiai.es y lo ocultamos.

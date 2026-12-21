@@ -2,7 +2,7 @@ import { DID_V1_CONTEXT_URL, MULTIKEY_V1_CONTEXT_URL } from "./contexts";
 
 /**
  * DID `did:web` que corresponde a una URL pública.
- * https://certificados.popiai.es → did:web:certificados.popiai.es
+ * https://cert.popiai.es → did:web:cert.popiai.es
  * Un puerto se codifica como %3A, según la especificación did:web.
  */
 export function didWebFromUrl(publicUrl: string): string {
