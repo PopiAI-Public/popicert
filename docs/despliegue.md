@@ -129,18 +129,30 @@ En `PopiAI/Popi-AI-servers` (PR del usuario `deploy-popicert`):
 *Settings → Environments → link*:
 
 - **Deployment branches and tags**: solo tags `v*.*.*`.
-- **Required reviewers**: quien tenga que aprobar cada despliegue. Sin esto,
-  cualquiera con permiso de escritura que cree un tag despliega su código en el
-  contenedor que tiene la clave de firma.
 - Secreto `DEPLOY_SSH_KEY` **del environment** (no del repositorio): la clave
-  privada de `deploy-popicert`. Release no le pasa a Deploy los secretos del
+  privada de `deploy-popicert`, un par propio de este repo (la pública está en
+  `servers/link/inventory/group_vars/all.yml` de Popi-AI-servers). No es la de
+  Popi-AI-servers ni la de estucas: cada repo tiene la suya para poder
+  revocarlas por separado. Release no le pasa a Deploy los secretos del
   repositorio.
-
-Y en *Settings → Rules → Rulesets*, un ruleset de tags `v*` que solo deje
-crearlos, moverlos y borrarlos a quien mantiene el proyecto.
 - Variables `TS_OAUTH_CLIENT_ID` y `TS_AUDIENCE` (de la identidad federada),
   `LINK_HOST` (`100.77.96.88`) y `LINK_KNOWN_HOSTS` (la línea de
   `servers/link/known_hosts` de Popi-AI-servers).
+- *Required reviewers*: no hacen falta (ver abajo). Si se activan, cada
+  despliegue espera a que alguien lo apruebe.
+
+**Quién puede desplegar lo decide el ruleset de tags**, no una aprobación:
+crear un tag `vX.Y.Z` despliega ese commit en el contenedor que tiene la clave
+de firma, así que solo pueden crearlos quienes mantienen el proyecto. En
+*Settings → Rules → Rulesets*, «Tags de versión (despliegue)»:
+
+- tags `refs/tags/v*`, activo;
+- prohibido crear, mover (`update`, `non_fast_forward`) y borrar;
+- solo se lo saltan los admins del repo (*Repository admin*, siempre).
+
+Así nadie más despliega, y un tag ya publicado no se puede mover a otro commit
+para cambiar lo que se despliega. Si alguien más necesita publicar versiones,
+se le hace admin o se le añade al bypass: no se relaja el ruleset.
 
 ### 6. `deploy/link/link.env`
 
