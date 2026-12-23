@@ -204,13 +204,24 @@ y `docs/stacks/popicert.md`).
 2. *SSL/TLS → Custom Hostnames* (zona `roostwood.app`): origen de reserva
    `cert-origin.roostwood.app`, y el custom hostname `cert.popiai.es` con
    validación HTTP.
-3. En el túnel `link`, *Public hostname*: `cert.popiai.es` → `HTTP` →
-   `popicert-web:3000`. cloudflared elige la ruta por el `Host` de la
-   petición, que es `cert.popiai.es`, no el del origen de reserva. **A
-   comprobar**: si el panel no deja poner un nombre de una zona que no es de
-   la cuenta, `curl -sI https://cert.popiai.es/api/health` dará el 404 de
-   cloudflared (no el de la app) y hará falta otra forma de que el túnel
-   reconozca ese `Host`.
+3. Que el túnel reconozca `cert.popiai.es`. cloudflared elige la regla por el
+   `Host` de la petición, y con Cloudflare for SaaS llega `cert.popiai.es`, no
+   el del origen de reserva: sin una regla para ese nombre, cae en la regla
+   final del túnel (un 404 de cloudflared, no de la app). En orden:
+   1. En el panel, *Public hostname* `cert.popiai.es` → `HTTP` →
+      `popicert-web:3000`. Puede que no lo deje, porque `popiai.es` no es una
+      zona de la cuenta.
+   2. Si no deja, la misma regla por la API de configuración del túnel
+      (`PUT /accounts/<cuenta>/cfd_tunnel/<túnel>/configurations`), copiando
+      antes las reglas que ya tiene para no perderlas. La regla de ingress no
+      crea DNS, así que no necesita la zona.
+   3. Si tampoco, que la regla final del túnel (hoy `http_status:404`) vaya a
+      `popicert-web:3000`. Solo llegan ahí los custom hostnames de SaaS (los
+      nombres de `roostwood.app` tienen su regla), así que el único efecto es
+      que PopiCert recibe esas peticiones.
+
+   Se comprueba con `curl -sI https://cert.popiai.es/api/health`: tiene que
+   dar el 200 de la app.
 4. **En IONOS**, el único registro: CNAME `cert` → `cert-origin.roostwood.app`.
    Cuando el custom hostname pase a activo, Cloudflare emite el certificado.
 5. HSTS para el custom hostname (*SSL/TLS → Edge Certificates*).
