@@ -185,18 +185,45 @@ curl -s --max-time 5 -H "Host: $admin" -H 'Tailscale-User-Login: otro@popiai.es'
 
 ### 8. Cloudflare (cuenta del túnel `link`) e IONOS
 
-`popiai.es` sigue en IONOS (no se mueve a Cloudflare), así que
-`cert.popiai.es` entra por **Cloudflare for SaaS**:
+`popiai.es` sigue en IONOS y no se mueve a Cloudflare: de él cuelga el correo
+de Google (MX, SPF, DKIM, DMARC), que así no se toca. `cert.popiai.es` entra
+por **Cloudflare for SaaS**, y en IONOS solo hay **un registro**.
 
-1. Una zona de PopiAI en la cuenta de Cloudflare del túnel `link`, que hace de
-   proveedora. En ella, un registro para el origen de reserva (p. ej.
-   `cert-origin.<zona>`), con proxy, hacia el túnel.
-2. *SSL/TLS → Custom Hostnames*: origen de reserva ese registro, y el custom
-   hostname `cert.popiai.es` (validación HTTP).
-3. En el túnel `link`, *Public hostname*: `cert.popiai.es` →
-   `HTTP` → `popicert-web:3000`.
-4. **En IONOS**: CNAME `cert` → el origen de reserva. Cuando el custom
-   hostname pase a activo, Cloudflare emite el certificado.
+La única zona de la cuenta de Cloudflare del túnel `link` es `roostwood.app`
+(la de estucas), así que el origen de reserva cuelga de ella:
+**`cert-origin.roostwood.app`**. Nadie lo ve: los visitantes solo ven
+`cert.popiai.es`, y el certificado TLS es para ese nombre. Pero
+`cert.popiai.es` depende de ese registro: **no se puede borrar**, ni mover la
+zona `roostwood.app` de cuenta, sin dejar PopiCert sin web. Hay que anotarlo
+también en la documentación de Popi-AI-servers (`docs/stacks/cloudflared.md`
+y `docs/stacks/popicert.md`).
+
+1. **En Cloudflare**, zona `roostwood.app`: el registro `cert-origin`, con
+   proxy, hacia el túnel `link` (se crea al añadir su *Public hostname*:
+   `cert-origin.roostwood.app` → `HTTP` → `popicert-web:3000`).
+2. *SSL/TLS → Custom Hostnames* (zona `roostwood.app`): origen de reserva
+   `cert-origin.roostwood.app`, y el custom hostname `cert.popiai.es` con
+   validación HTTP.
+3. Que el túnel reconozca `cert.popiai.es`. cloudflared elige la regla por el
+   `Host` de la petición, y con Cloudflare for SaaS llega `cert.popiai.es`, no
+   el del origen de reserva: sin una regla para ese nombre, cae en la regla
+   final del túnel (un 404 de cloudflared, no de la app). En orden:
+   1. En el panel, *Public hostname* `cert.popiai.es` → `HTTP` →
+      `popicert-web:3000`. Puede que no lo deje, porque `popiai.es` no es una
+      zona de la cuenta.
+   2. Si no deja, la misma regla por la API de configuración del túnel
+      (`PUT /accounts/<cuenta>/cfd_tunnel/<túnel>/configurations`), copiando
+      antes las reglas que ya tiene para no perderlas. La regla de ingress no
+      crea DNS, así que no necesita la zona.
+   3. Si tampoco, que la regla final del túnel (hoy `http_status:404`) vaya a
+      `popicert-web:3000`. Solo llegan ahí los custom hostnames de SaaS (los
+      nombres de `roostwood.app` tienen su regla), así que el único efecto es
+      que PopiCert recibe esas peticiones.
+
+   Se comprueba con `curl -sI https://cert.popiai.es/api/health`: tiene que
+   dar el 200 de la app.
+4. **En IONOS**, el único registro: CNAME `cert` → `cert-origin.roostwood.app`.
+   Cuando el custom hostname pase a activo, Cloudflare emite el certificado.
 5. HSTS para el custom hostname (*SSL/TLS → Edge Certificates*).
 
 ## Actualizar o volver atrás
